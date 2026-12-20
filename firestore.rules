@@ -1,0 +1,347 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        ('role' in request.auth.token && request.auth.token.role == 'admin') ||
+        ('email_verified' in request.auth.token &&
+         'email' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         request.auth.token.email == 'aamialalsheelu@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidGameType(gameType) {
+      return gameType in ['DICE', 'CRASH', 'SLOTS', 'BLACKJACK', 'ROULETTE', 'MINES'];
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        (!('authProvider' in data) || (data.authProvider is string && data.authProvider.size() <= 40)) &&
+        data.tokens is int && data.tokens >= 0 && data.tokens <= 1000000000 &&
+        data.totalRounds is int && data.totalRounds >= 0 &&
+        data.totalWins is int && data.totalWins >= 0 &&
+        data.bestMultiplier is number && data.bestMultiplier >= 0 && data.bestMultiplier <= 10000 &&
+        data.status in ['ACTIVE', 'SUSPENDED'] &&
+        (!('lastDailyClaimAt' in data) || (data.lastDailyClaimAt is timestamp && data.lastDailyClaimAt <= request.time)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidActivity(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.eventType in ['SIGN_IN', 'PROFILE_UPDATED', 'DAILY_REFILL', 'GAME_ROUND', 'SUPPORT_TICKET', 'ADMIN_ACTION'] &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 160 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        data.tokens is int && data.tokens >= 0 && data.tokens <= 1000000000 &&
+        data.totalWins is int && data.totalWins >= 0 &&
+        data.totalRounds is int && data.totalRounds >= 0 &&
+        data.bestMultiplier is number && data.bestMultiplier >= 0 && data.bestMultiplier <= 10000 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGameRound(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        isValidGameType(data.gameType) &&
+        data.playAmount is int && data.playAmount >= 1 && data.playAmount <= 100000 &&
+        data.multiplier is number && data.multiplier >= 0 && data.multiplier <= 1000 &&
+        data.payout is int && data.payout >= 0 && data.payout <= 100000000 &&
+        data.netDelta is int && data.netDelta == (data.payout - data.playAmount) &&
+        data.outcome in ['WIN', 'LOSS', 'PUSH'] &&
+        (
+          (data.outcome == 'LOSS' && data.payout == 0 && data.multiplier == 0) ||
+          (data.outcome == 'PUSH' && data.payout == data.playAmount && data.multiplier == 1) ||
+          (data.outcome == 'WIN' && data.payout >= data.playAmount && data.payout <= (data.playAmount * data.multiplier + 2))
+        ) &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 140 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPreferences(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.soundEnabled is bool &&
+        data.hapticsEnabled is bool &&
+        data.animationsEnabled is bool &&
+        data.deepObsidianTheme is bool &&
+        data.defaultPlayAmount is int && data.defaultPlayAmount >= 10 && data.defaultPlayAmount <= 5000 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGameConfig(data) {
+      return data.gameId is string && data.gameId.matches('^[A-Z0-9_]{2,24}$') &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 40 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 30 &&
+        data.tagline is string && data.tagline.size() >= 1 && data.tagline.size() <= 120 &&
+        (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 500)) &&
+        data.enabled is bool &&
+        data.maxPlay is int && data.maxPlay >= 10 && data.maxPlay <= 100000 &&
+        (!('badge' in data) || (data.badge is string && data.badge.size() <= 24)) &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPlatformSettings(data) {
+      return data.siteTitle is string && data.siteTitle.size() >= 1 && data.siteTitle.size() <= 40 &&
+        (!('announcement' in data) || (data.announcement is string && data.announcement.size() <= 240)) &&
+        data.announcementEnabled is bool &&
+        data.maintenanceMode is bool &&
+        (!('maintenanceMessage' in data) || (data.maintenanceMessage is string && data.maintenanceMessage.size() <= 240)) &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminLog(data) {
+      return data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128 &&
+        (!('adminEmail' in data) || (data.adminEmail is string && data.adminEmail.size() <= 120)) &&
+        data.action in ['USER_SUSPENDED', 'USER_ACTIVATED', 'TOKENS_GRANTED', 'TOKENS_RESET', 'GAME_UPDATED', 'GAME_CREATED', 'GAMES_SYNCED', 'TICKET_RESOLVED', 'SETTINGS_UPDATED', 'ANNOUNCEMENT_UPDATED', 'MAINTENANCE_TOGGLED'] &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.details is string && data.details.size() >= 1 && data.details.size() <= 200 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 80 &&
+        data.category in ['ACCOUNT', 'GAMEPLAY', 'BUG', 'FEEDBACK'] &&
+        data.message is string && data.message.size() >= 5 && data.message.size() <= 600 &&
+        data.status in ['OPEN', 'RESOLVED'] &&
+        (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 400)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // ---- /admins/{adminUid} (read-only registry managed in Firebase Console) ----
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---- /users/{userId} (PII isolated to owner or admin) ----
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'ACTIVE' &&
+        incoming().tokens == 10000 &&
+        incoming().totalRounds == 0 &&
+        incoming().totalWins == 0 &&
+        incoming().bestMultiplier == 0 &&
+        incoming().keys().hasAll(['userId', 'displayName', 'tokens', 'totalRounds', 'totalWins', 'bestMultiplier', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'authProvider', 'tokens', 'totalRounds', 'totalWins', 'bestMultiplier', 'status', 'lastDailyClaimAt', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt && (
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'authProvider', 'tokens', 'totalRounds', 'totalWins', 'bestMultiplier', 'status', 'lastDailyClaimAt', 'updatedAt'])) ||
+          (isOwner(userId) &&
+            existing().status == 'ACTIVE' &&
+            incoming().status == existing().status &&
+            incoming().totalRounds >= existing().totalRounds &&
+            incoming().totalWins >= existing().totalWins &&
+            incoming().bestMultiplier >= existing().bestMultiplier &&
+            (incoming().tokens - existing().tokens) <= 1000000 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'authProvider', 'tokens', 'totalRounds', 'totalWins', 'bestMultiplier', 'lastDailyClaimAt', 'updatedAt']))
+        );
+
+      allow delete: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      // ---- /users/{userId}/activity/{activityId} (append-only account activity log) ----
+      match /activity/{activityId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(activityId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (isOwner(userId) || isAdmin());
+
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(activityId) &&
+          isValidActivity(incoming()) &&
+          incoming().userId == userId &&
+          (isOwner(userId) || isAdmin()) &&
+          incoming().keys().hasAll(['userId', 'eventType', 'description', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'eventType', 'description', 'createdAt']);
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(activityId) && (isOwner(userId) || isAdmin());
+      }
+
+      // ---- /users/{userId}/preferences/{prefId} (cloud-synced user preferences) ----
+      match /preferences/{prefId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(prefId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (isOwner(userId) || isAdmin());
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(prefId) &&
+          isValidPreferences(incoming()) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'soundEnabled', 'hapticsEnabled', 'animationsEnabled', 'deepObsidianTheme', 'defaultPlayAmount', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'soundEnabled', 'hapticsEnabled', 'animationsEnabled', 'deepObsidianTheme', 'defaultPlayAmount', 'updatedAt']);
+
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(prefId) &&
+          isValidPreferences(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['soundEnabled', 'hapticsEnabled', 'animationsEnabled', 'deepObsidianTheme', 'defaultPlayAmount', 'updatedAt']);
+
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+    }
+
+    // ---- /games/{gameId} (admin-managed game catalog) ----
+    match /games/{gameId} {
+      allow get: if isSignedIn() && isValidId(gameId);
+      allow list: if isSignedIn() && resource.data.sortOrder >= 0;
+
+      allow create: if isAdmin() &&
+        isValidId(gameId) &&
+        isValidGameConfig(incoming()) &&
+        incoming().keys().hasAll(['gameId', 'title', 'category', 'tagline', 'enabled', 'maxPlay', 'sortOrder', 'updatedAt']) &&
+        incoming().keys().hasOnly(['gameId', 'title', 'category', 'tagline', 'thumbnailUrl', 'enabled', 'maxPlay', 'badge', 'sortOrder', 'updatedAt']);
+
+      allow update: if isAdmin() &&
+        isValidId(gameId) &&
+        isValidGameConfig(incoming()) &&
+        incoming().gameId == existing().gameId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'tagline', 'thumbnailUrl', 'enabled', 'maxPlay', 'badge', 'sortOrder', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(gameId);
+    }
+
+    // ---- /platform_settings/{settingId} (global settings, announcements & maintenance mode) ----
+    match /platform_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isAdmin();
+
+      allow create, update: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidPlatformSettings(incoming()) &&
+        incoming().keys().hasAll(['siteTitle', 'announcementEnabled', 'maintenanceMode', 'updatedAt']) &&
+        incoming().keys().hasOnly(['siteTitle', 'announcement', 'announcementEnabled', 'maintenanceMode', 'maintenanceMessage', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // ---- /game_history/{roundId} (append-only top-level ledger, owner or admin scoped) ----
+    match /game_history/{roundId} {
+      allow get: if isSignedIn() && isValidId(roundId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(roundId) &&
+        isValidGameRound(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'gameType', 'playAmount', 'multiplier', 'payout', 'netDelta', 'outcome', 'summary', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'gameType', 'playAmount', 'multiplier', 'payout', 'netDelta', 'outcome', 'summary', 'createdAt']);
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(roundId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // ---- /admin_logs/{logId} (immutable admin-only audit log) ----
+    match /admin_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(logId) &&
+        isValidAdminLog(incoming()) &&
+        incoming().adminUid == request.auth.uid &&
+        incoming().keys().hasAll(['adminUid', 'action', 'targetId', 'details', 'createdAt']) &&
+        incoming().keys().hasOnly(['adminUid', 'adminEmail', 'action', 'targetId', 'details', 'createdAt']);
+
+      allow update, delete: if false;
+    }
+
+    // ---- /leaderboard/{userId} (public-safe non-PII rankings) ----
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.tokens >= 0;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidLeaderboardEntry(incoming()) &&
+        (isOwner(userId) || isAdmin()) &&
+        incoming().userId == userId &&
+        incoming().keys().hasAll(['userId', 'displayName', 'tokens', 'totalWins', 'totalRounds', 'bestMultiplier', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'tokens', 'totalWins', 'totalRounds', 'bestMultiplier', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidLeaderboardEntry(incoming()) &&
+        incoming().userId == existing().userId &&
+        (isOwner(userId) || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'tokens', 'totalWins', 'totalRounds', 'bestMultiplier', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // ---- /support_tickets/{ticketId} ----
+    match /support_tickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(ticketId) &&
+        isValidSupportTicket(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'OPEN' &&
+        !('adminReply' in incoming()) &&
+        incoming().keys().hasAll(['userId', 'subject', 'category', 'message', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'subject', 'category', 'message', 'status', 'createdAt', 'updatedAt']);
+
+      allow update: if isAdmin() &&
+        isValidId(ticketId) &&
+        isValidSupportTicket(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(ticketId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+  }
+}

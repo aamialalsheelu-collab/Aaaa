@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-velora-413eb217-cf13-456a-bca2-38b5cc268072</string>
+    <string name="recaptcha_site_key" translatable="false">6LfXakwuAAAAADPD6zGGgy9nD5LD_sLH8rJctAYv</string>
+</resources>

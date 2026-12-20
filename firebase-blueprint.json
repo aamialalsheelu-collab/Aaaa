@@ -1,0 +1,189 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated player profile and free-to-play VELORA token wallet (PII isolated to owner or admin).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "Player display name (1-40 chars)." },
+        "email": { "type": "string", "description": "Optional account email (PII)." },
+        "photoUrl": { "type": "string", "description": "Optional Google avatar photo URL." },
+        "authProvider": { "type": "string", "description": "Authentication provider (e.g. google.com)." },
+        "tokens": { "type": "integer", "description": "Free-to-play VELORA arcade token balance." },
+        "totalRounds": { "type": "integer", "description": "Total completed free-to-play rounds." },
+        "totalWins": { "type": "integer", "description": "Total won rounds." },
+        "bestMultiplier": { "type": "number", "description": "Highest multiplier achieved." },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"], "description": "Account status managed by admins." },
+        "lastDailyClaimAt": { "type": "string", "format": "date-time", "description": "Timestamp of last daily free token refill (FieldValue.serverTimestamp())." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Profile creation timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "displayName", "tokens", "totalRounds", "totalWins", "bestMultiplier", "status", "createdAt", "updatedAt"]
+    },
+    "AccountActivity": {
+      "title": "AccountActivity",
+      "description": "Real-time per-user account activity event (sign-in, profile edit, token refill, game round, ticket).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "eventType": { "type": "string", "enum": ["SIGN_IN", "PROFILE_UPDATED", "DAILY_REFILL", "GAME_ROUND", "SUPPORT_TICKET", "ADMIN_ACTION"] },
+        "description": { "type": "string", "description": "Concise human-readable description." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Event timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "eventType", "description", "createdAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public-safe non-PII leaderboard ranking entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Player UID." },
+        "displayName": { "type": "string", "description": "Player display name." },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL." },
+        "tokens": { "type": "integer", "description": "Current free-to-play token balance." },
+        "totalWins": { "type": "integer", "description": "Total wins." },
+        "totalRounds": { "type": "integer", "description": "Total rounds played." },
+        "bestMultiplier": { "type": "number", "description": "Highest multiplier." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "displayName", "tokens", "totalWins", "totalRounds", "bestMultiplier", "updatedAt"]
+    },
+    "GameRound": {
+      "title": "GameRound",
+      "description": "Immutable top-level record of a completed free-to-play arcade round.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Player UID who completed the round." },
+        "gameType": { "type": "string", "enum": ["DICE", "CRASH", "SLOTS", "BLACKJACK", "ROULETTE", "MINES"] },
+        "playAmount": { "type": "integer", "description": "Free-to-play tokens staked in round." },
+        "multiplier": { "type": "number", "description": "Achieved round multiplier." },
+        "payout": { "type": "integer", "description": "Tokens returned to player." },
+        "netDelta": { "type": "integer", "description": "Net token change (payout - playAmount)." },
+        "outcome": { "type": "string", "enum": ["WIN", "LOSS", "PUSH"] },
+        "summary": { "type": "string", "description": "Short round summary description." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Round timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "gameType", "playAmount", "multiplier", "payout", "netDelta", "outcome", "summary", "createdAt"]
+    },
+    "GameConfig": {
+      "title": "GameConfig",
+      "description": "Admin-managed game catalog configuration in the games collection.",
+      "type": "object",
+      "properties": {
+        "gameId": { "type": "string", "description": "Unique uppercase game ID slug (e.g. DICE, MINES, PLINKO)." },
+        "title": { "type": "string", "description": "Display title." },
+        "category": { "type": "string", "description": "Category label." },
+        "tagline": { "type": "string", "description": "Short game description." },
+        "thumbnailUrl": { "type": "string", "description": "Optional custom HTTPS thumbnail URL." },
+        "enabled": { "type": "boolean", "description": "Whether game is playable." },
+        "maxPlay": { "type": "integer", "description": "Maximum tokens per free-play round." },
+        "badge": { "type": "string", "description": "Optional status badge." },
+        "sortOrder": { "type": "integer", "description": "Sort order in lounge." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["gameId", "title", "category", "tagline", "enabled", "maxPlay", "sortOrder", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Cloud-synced player gameplay and display preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "soundEnabled": { "type": "boolean", "description": "Play arcade sound effects." },
+        "hapticsEnabled": { "type": "boolean", "description": "Play haptic feedback." },
+        "animationsEnabled": { "type": "boolean", "description": "Enable enhanced animations." },
+        "deepObsidianTheme": { "type": "boolean", "description": "Toggle deep black vs royal violet dark mode." },
+        "defaultPlayAmount": { "type": "integer", "description": "Preferred token play amount." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "soundEnabled", "hapticsEnabled", "animationsEnabled", "deepObsidianTheme", "defaultPlayAmount", "updatedAt"]
+    },
+    "AdminLog": {
+      "title": "AdminLog",
+      "description": "Immutable backend audit log of administrative actions.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "description": "UID of verified administrator." },
+        "adminEmail": { "type": "string", "description": "Optional verified email of administrator." },
+        "action": { "type": "string", "enum": ["USER_SUSPENDED", "USER_ACTIVATED", "TOKENS_GRANTED", "TOKENS_RESET", "GAME_UPDATED", "GAME_CREATED", "GAMES_SYNCED", "TICKET_RESOLVED", "SETTINGS_UPDATED", "ANNOUNCEMENT_UPDATED", "MAINTENANCE_TOGGLED"] },
+        "targetId": { "type": "string", "description": "Affected user, game, or ticket ID." },
+        "details": { "type": "string", "description": "Audit description of the change." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Action timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["adminUid", "action", "targetId", "details", "createdAt"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Admin-managed global platform settings, live announcement, and maintenance mode.",
+      "type": "object",
+      "properties": {
+        "siteTitle": { "type": "string", "description": "Platform brand name." },
+        "announcement": { "type": "string", "description": "Optional global announcement message." },
+        "announcementEnabled": { "type": "boolean", "description": "Whether announcement banner is displayed." },
+        "maintenanceMode": { "type": "boolean", "description": "Whether non-admin gameplay is paused." },
+        "maintenanceMessage": { "type": "string", "description": "Displayed message during maintenance mode." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["siteTitle", "announcementEnabled", "maintenanceMode", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Support request submitted by a signed-in player.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Author UID." },
+        "subject": { "type": "string", "description": "Short ticket title." },
+        "category": { "type": "string", "enum": ["ACCOUNT", "GAMEPLAY", "BUG", "FEEDBACK"] },
+        "message": { "type": "string", "description": "Detailed message body." },
+        "status": { "type": "string", "enum": ["OPEN", "RESOLVED"] },
+        "adminReply": { "type": "string", "description": "Optional admin response." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "subject", "category", "message", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private player profiles and free-to-play token balances."
+    },
+    "/users/{userId}/activity/{activityId}": {
+      "schema": { "$ref": "#/entities/AccountActivity" },
+      "description": "Append-only per-user account activity feed."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Cloud-synced player sound, animation, and theme preferences."
+    },
+    "/games/{gameId}": {
+      "schema": { "$ref": "#/entities/GameConfig" },
+      "description": "Admin-configurable arcade catalog metadata."
+    },
+    "/game_history/{roundId}": {
+      "schema": { "$ref": "#/entities/GameRound" },
+      "description": "Append-only top-level free-to-play game round ledger scoped to userId or admin."
+    },
+    "/admin_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminLog" },
+      "description": "Immutable admin-only audit log recording all administrative actions."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public-safe non-PII leaderboard standings."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "User support tickets scoped to author or admin."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Server-managed admin registry (read-only from client)."
+    },
+    "/platform_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Global platform configuration readable by signed-in users and editable only by admins."
+    }
+  }
+}

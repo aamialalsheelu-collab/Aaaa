@@ -1,0 +1,6 @@
+{
+  "name": "VELORA",
+  "description": "Free-to-play royal neon gaming lounge with Pulse Dice, Nova Crash, Amethyst Slots, Royal 21, Apex Roulette, Nebula Mines, and AI Strategy Coach.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
